@@ -181,7 +181,7 @@ class ZendureSolarFlow(ZendureDevice, DistributionDevice):
         "VoltWakeup": (HaSensor, "volt_wakeup", {"uom": "V", "device_class": "voltage", "state_class": "measurement", "disabled": True}),
         "wifiState": (HaBinarySensor, "wifi_state", {"disabled": True}),
     }
-    HANDLED = ("smartMode", "chargeLimit", "chargeMaxLimit")  # read in update_properties, no entity of their own
+    HANDLED = ("chargeLimit", "chargeMaxLimit")  # read in update_properties, no entity of their own
 
     def entity_create(self) -> None:
         HaSensor(self, "soc", "electricLevel", uom="%", device_class="battery", state_class="measurement")

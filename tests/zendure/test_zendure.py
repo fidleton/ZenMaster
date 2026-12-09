@@ -416,8 +416,10 @@ def test_the_reported_smart_mode_lands_on_the_device() -> None:
         d = make_device()
         d.update_properties({"properties": {"smartMode": 1}}, time.time())
         assert d.smart_mode == 1
+        assert isinstance(sensor := d.entities["smartMode"], HaSensor) and sensor.state == 1
         d.update_properties({"properties": {"smartMode": 0}}, time.time())
         assert d.smart_mode == 0
+        assert sensor.state == 0
         d.unload()
 
     asyncio.run(scenario())
