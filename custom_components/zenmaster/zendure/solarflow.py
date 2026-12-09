@@ -46,8 +46,8 @@ CALIBRATE_DAYS = 30  # days without 100 % from which the device is charged on to
 CALIBRATE_FROM = 23  # days without 100 % after which it counts: 1 on day 24, up to 7 from day CALIBRATE_DAYS on
 CALIBRATE_SOC = 80  # % above which a device on its last day leaves the fleet and charges on to 100 %
 
-# the smartMode a fleet mode wants with the off-grid socket on, per sign of the setpoint (charging, 0 W, delivering): 1 feeds the socket from the battery, 0 runs it through the grid side, None writes nothing
-SMART_MODE: dict[DistributionMode, tuple[int | None, int | None, int | None]] = {DistributionMode.OFF: (None, None, None), DistributionMode.MANUAL: (0, None, 1), DistributionMode.SMART: (1, 1, 1), DistributionMode.SMART_DISCHARGING: (1, 1, 1), DistributionMode.SMART_CHARGING: (0, 0, 0), DistributionMode.STORE_SOLAR: (0, 0, 0), DistributionMode.INDIVIDUAL: (0, None, 1)}
+# smartMode 1 feeds the off-grid socket from the battery; active fleet modes keep it there to avoid repeated flash writes
+SMART_MODE: dict[DistributionMode, tuple[int | None, int | None, int | None]] = {DistributionMode.OFF: (None, None, None), DistributionMode.MANUAL: (1, 1, 1), DistributionMode.SMART: (1, 1, 1), DistributionMode.SMART_DISCHARGING: (1, 1, 1), DistributionMode.SMART_CHARGING: (1, 1, 1), DistributionMode.STORE_SOLAR: (1, 1, 1), DistributionMode.INDIVIDUAL: (1, 1, 1)}
 
 
 def _limits(watts: int) -> dict:
@@ -102,7 +102,7 @@ class ZendureSolarFlow(ZendureDevice, DistributionDevice):
         self.grid_state: int | None = None  # the last gridState, to notify once when the AC side loses the grid
         self.heat_state = False  # the reported heatState: while the pack heats, its input power is not counted as charged
         self.hems_state = False  # the reported hemsState: on a Hyper each write of it is a flash write, so it is only lowered when it is up
-        self.smart_mode_wanted: int | None = None  # the smartMode the fleet mode last wanted: a write only on a change of it, so one flash write per change whatever the device reports
+        self.smart_mode_wanted: int | None = None  # suppress repeat flash writes until telemetry confirms a change or reversion
         self.full_at: float | None = None  # the last time it was full; None until the recorder has been read
         self.soc_max_user = 0.0  # the user's soc_max while a calibration holds the device's own limit at 100 %
         self.calibrating = False  # out of the fleet and charging on to 100 %
@@ -246,7 +246,7 @@ class ZendureSolarFlow(ZendureDevice, DistributionDevice):
             self.device_queue.put_nowait((Command.WRITE, command))
 
     def smart_mode_follow(self, watts: int, mode: DistributionMode) -> None:
-        # only with the off-grid socket on (normal or eco): smartMode written once per change of the wanted value, and not when the device already reports it
+        # only with the off-grid socket on (normal or eco): write 1 once, then retry only after telemetry confirms a reversion
         if getattr(self.entities.get("gridOffMode"), "value", None) not in (0, 1) or (wanted := SMART_MODE[mode][(watts > 0) - (watts < 0) + 1]) is None or wanted == self.smart_mode_wanted:
             return
         self.smart_mode_wanted = wanted
@@ -394,6 +394,8 @@ class ZendureSolarFlow(ZendureDevice, DistributionDevice):
             elif k == "gridState":
                 self.grid_state = v
             elif k == "smartMode":
+                if self.smart_mode == 1 and v == 0:
+                    self.smart_mode_wanted = None
                 self.smart_mode = v
             elif k in ["chargeLimit", "chargeMaxLimit"]:
                 self.entities["input_limit"].update_range(0, v)

@@ -285,20 +285,20 @@ def test_no_setpoint_payload_carries_smart_mode() -> None:
         assert "smartMode" not in _limits(watts)["properties"]
 
 
-def test_smart_mode_is_written_once_per_change_of_the_wanted_value() -> None:
-    # socket on: the smart modes want 1, the charging modes 0; one write per change, none while the report still shows the old value
+def test_smart_mode_is_written_once_until_reported_reversion() -> None:
+    # socket on: every active mode wants 1; keep to one write while the device catches up, with no 0 write for charging
     async def scenario() -> None:
         d = make_device()
         d.connection = ConnectionType.LOCAL
         d.update_properties({"properties": {"gridOffMode": 0, "smartMode": 0}}, time.time())
         for i in range(10):
-            steer(d, 500 + i * 50, DistributionMode.SMART if i % 2 else DistributionMode.SMART_DISCHARGING)
+            steer(d, -500 - i * 50, DistributionMode.SMART_CHARGING if i % 2 else DistributionMode.STORE_SOLAR)
         assert smart_mode_writes(d) == [1]
         assert "smartMode" not in d.mqtt.published[1][1]["properties"]  # its own write, apart from the setpoint
         d.update_properties({"properties": {"smartMode": 1}}, time.time())  # the device took it
         for i in range(10):
-            steer(d, -500 - i * 50, DistributionMode.SMART_CHARGING if i % 2 else DistributionMode.STORE_SOLAR)
-        assert smart_mode_writes(d) == [1, 0]
+            steer(d, 500 + i * 50, DistributionMode.SMART if i % 2 else DistributionMode.SMART_DISCHARGING)
+        assert smart_mode_writes(d) == [1]
         d.unload()
 
     asyncio.run(scenario())
@@ -317,19 +317,19 @@ def test_smart_mode_is_not_written_when_the_device_reports_the_wanted_value() ->
     asyncio.run(scenario())
 
 
-def test_smart_mode_follows_the_sign_in_manual_and_individual() -> None:
-    # charging wants 0, delivering 1, a setpoint of 0 W changes nothing
+def test_smart_mode_stays_on_in_manual_and_individual() -> None:
+    # charging, idle and delivering all keep smartMode at 1
     async def scenario() -> None:
         d = make_device()
         d.connection = ConnectionType.LOCAL
         d.update_properties({"properties": {"gridOffMode": 1, "smartMode": 1}}, time.time())
         for watts, mode in ((0, DistributionMode.MANUAL), (-500, DistributionMode.MANUAL), (0, DistributionMode.MANUAL), (-300, DistributionMode.INDIVIDUAL), (0, DistributionMode.INDIVIDUAL)):
             steer(d, watts, mode)
-        assert smart_mode_writes(d) == [0]
-        d.update_properties({"properties": {"smartMode": 0}}, time.time())  # the device took it
+        assert smart_mode_writes(d) == []
+        d.update_properties({"properties": {"smartMode": 0}}, time.time())  # a later report says the device reverted it
         for watts, mode in ((500, DistributionMode.INDIVIDUAL), (0, DistributionMode.MANUAL), (700, DistributionMode.MANUAL)):
             steer(d, watts, mode)
-        assert smart_mode_writes(d) == [0, 1]
+        assert smart_mode_writes(d) == [1]
         d.unload()
 
     asyncio.run(scenario())
