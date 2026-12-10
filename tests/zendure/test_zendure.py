@@ -382,8 +382,8 @@ def test_only_a_delivery_in_individual_is_corrected_for_the_socket() -> None:
     asyncio.run(scenario())
 
 
-def test_smart_mode_is_never_written_in_off_or_without_the_socket_on() -> None:
-    # OFF writes nothing; a device without gridOffMode, or with it off (2), is not managed
+def test_smart_mode_is_enforced_independent_of_grid_off_mode() -> None:
+    # active control keeps smartMode at 1 whether gridOffMode is missing or off; fleet OFF writes nothing
     async def scenario() -> None:
         off, plain, socket_off = make_device(), make_device(), make_device()
         socket_off.update_properties({"properties": {"gridOffMode": 2}}, time.time())
@@ -392,7 +392,7 @@ def test_smart_mode_is_never_written_in_off_or_without_the_socket_on() -> None:
             d.connection = ConnectionType.LOCAL
             for watts in (500, 0, -500):
                 steer(d, watts, mode)
-            assert smart_mode_writes(d) == []
+            assert smart_mode_writes(d) == ([] if d is off else [1])
             d.unload()
 
     asyncio.run(scenario())

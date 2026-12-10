@@ -246,8 +246,8 @@ class ZendureSolarFlow(ZendureDevice, DistributionDevice):
             self.device_queue.put_nowait((Command.WRITE, command))
 
     def smart_mode_follow(self, watts: int, mode: DistributionMode) -> None:
-        # only with the off-grid socket on (normal or eco): write 1 once, then retry only after telemetry confirms a reversion
-        if getattr(self.entities.get("gridOffMode"), "value", None) not in (0, 1) or (wanted := SMART_MODE[mode][(watts > 0) - (watts < 0) + 1]) is None or wanted == self.smart_mode_wanted:
+        # write 1 once, then retry only after telemetry confirms a reversion
+        if (wanted := SMART_MODE[mode][(watts > 0) - (watts < 0) + 1]) is None or wanted == self.smart_mode_wanted:
             return
         self.smart_mode_wanted = wanted
         if wanted != self.smart_mode:

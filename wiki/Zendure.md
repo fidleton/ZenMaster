@@ -59,4 +59,4 @@ Where the socket's power comes from is set by the device's smartMode (measured o
 | 1 | fed from the battery on top of the setpoint, even at 0 W; P1 does not see it | the setpoint |
 | 0 | fed from the grid through the device; P1 sees it, and it goes before charging | the battery follows the setpoint |
 
-In active fleet modes ZenMaster keeps smartMode at 1, including while charging or idle, and never writes 0. It writes 1 when the device reports 0, but waits for telemetry before retrying so a delayed report does not cause repeated flash writes. OFF leaves smartMode unchanged. A plan that delivers above the cap with a consumer on the socket therefore runs the socket from the battery. See [Real-time control](https://github.com/FireSon/ZenMaster/wiki/Real-Time-Control).
+In active fleet modes ZenMaster keeps smartMode at 1, including while charging or idle, regardless of `gridOffMode`. It never writes 0. It writes 1 when the device reports 0, but waits for telemetry before retrying so a delayed report does not cause repeated flash writes. Fleet mode OFF leaves smartMode unchanged. See [Real-time control](https://github.com/FireSon/ZenMaster/wiki/Real-Time-Control).
